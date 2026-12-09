@@ -1,0 +1,53 @@
+name: build-ipa
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'Zexaday/**'
+      - '.github/workflows/build-ipa.yml'
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: |
+          xcodebuild -version
+          swift --version
+          brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: Zexaday
+        run: xcodegen generate
+
+      - name: Build for device (unsigned)
+        working-directory: Zexaday
+        run: |
+          set -euxo pipefail
+          xcodebuild -project Zexaday.xcodeproj -scheme Zexaday \
+            -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            SYMROOT="$PWD/out" build
+
+      - name: Ad-hoc sign and pack IPA
+        run: |
+          set -euxo pipefail
+          APP=$(find Zexaday/out -type d -name 'Zexaday.app' | head -1)
+          test -n "$APP"
+          codesign --force --sign - "$APP"
+          codesign -dv "$APP"
+          rm -rf Payload && mkdir Payload
+          cp -R "$APP" Payload/Zexaday.app
+          zip -qry Zexaday.ipa Payload
+          ls -la Zexaday.ipa
+
+      - name: Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Zexaday-ios15-ipa
+          path: Zexaday.ipa
+          if-no-files-found: error

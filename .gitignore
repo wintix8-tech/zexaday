@@ -1,0 +1,5 @@
+Zexaday/Zexaday.xcodeproj/
+Zexaday/out/
+DerivedData/
+*.xcresult
+.DS_Store
